@@ -16,11 +16,18 @@ jobs:
           persist-credentials: false
       - name: Get Latest Swagger UI Release
         id: swagger-ui
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          release_tag=$(curl -sL https://api.github.com/repos/swagger-api/swagger-ui/releases/latest | jq -r ".tag_name")
-          echo "release_tag=$release_tag" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          release_tag=$(gh api repos/swagger-api/swagger-ui/releases/latest --jq .tag_name)
+          if [[ ! "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected Swagger UI release tag: $release_tag"
+            exit 1
+          fi
           current_tag=$(<swagger-ui.version)
-          echo "current_tag=$current_tag" >> $GITHUB_OUTPUT
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "current_tag=$current_tag" >> "$GITHUB_OUTPUT"
       - name: Update Swagger UI
         if: steps.swagger-ui.outputs.current_tag != steps.swagger-ui.outputs.release_tag
         env:
