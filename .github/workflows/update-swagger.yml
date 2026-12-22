@@ -32,33 +32,29 @@ jobs:
         if: steps.swagger-ui.outputs.current_tag != steps.swagger-ui.outputs.release_tag
         env:
           RELEASE_TAG: ${{ steps.swagger-ui.outputs.release_tag }}
-          SWAGGER_YAML: "openapi.json"
         run: |
-          # backup dist/swagger-initializer.js
-          cp dist/swagger-initializer.js swagger-initializer.js
-          # Delete the dist directory and index.html
-          rm -fr dist index.html
-          # Download the release
-          curl --proto "=https" --tlsv1.2 -sSfL --retry 3 -o $RELEASE_TAG https://api.github.com/repos/swagger-api/swagger-ui/tarball/$RELEASE_TAG
-          # Extract the dist directory
-          tar -xzf $RELEASE_TAG --strip-components=1 $(tar -tzf $RELEASE_TAG | head -1 | cut -f1 -d"/")/dist
-          rm $RELEASE_TAG
-          # Move index.html to the root
+          set -euo pipefail
+          work_dir=$(mktemp -d)
+          # Download and extract the release before touching the current files
+          curl --proto "=https" --tlsv1.2 -sSfL --retry 3 -o "$work_dir/release.tar.gz" \
+            "https://github.com/swagger-api/swagger-ui/archive/refs/tags/$RELEASE_TAG.tar.gz"
+          tar -xzf "$work_dir/release.tar.gz" -C "$work_dir" --strip-components=1
+          new_dist="$work_dir/dist"
+          # Delete files not needed, some may be missing from the release archive
+          rm -f "$new_dist"/*es-bundle* "$new_dist"/*.map
+          rm -f "$new_dist"/swagger-ui.js "$new_dist"/oauth2-redirect.*
+          # Keep our swagger-initializer.js, it lists the available specs
+          cp dist/swagger-initializer.js "$new_dist/swagger-initializer.js"
+          # Replace the current files, index.html is served from the root
+          rm -r dist index.html
+          mv "$new_dist" dist
           mv dist/index.html .
-          # Fix references in dist/swagger-initializer and index.html
-          sed -i "s|https://petstore.swagger.io/v2/swagger.json|$SWAGGER_YAML|g" dist/swagger-initializer.js
-          sed -i "s|href=\"./|href=\"dist/|g" index.html
-          sed -i "s|src=\"./|src=\"dist/|g" index.html
-          sed -i "s|href=\"index|href=\"dist/index|g" index.html
+          # Fix references in index.html
+          sed -i 's|href="\./|href="dist/|g' index.html
+          sed -i 's|src="\./|src="dist/|g' index.html
+          sed -i 's|href="index|href="dist/index|g' index.html
           # Update current release
-          echo ${{ steps.swagger-ui.outputs.release_tag }} > swagger-ui.version
-          # Delete files not needed
-          rm dist/*es-bundle*
-          rm dist/*.map
-          rm dist/swagger-ui.js
-          rm dist/oauth2-redirect.*
-          # Restore swagger-initializer.js
-          mv -f swagger-initializer.js dist/swagger-initializer.js
+          echo "$RELEASE_TAG" > swagger-ui.version
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
