@@ -56,7 +56,7 @@ jobs:
           rm dist/*es-bundle*
           rm dist/*.map
           rm dist/swagger-ui.js
-          rm dist/oauth2-redirect.html   
+          rm dist/oauth2-redirect.*
           # Restore swagger-initializer.js
           mv -f swagger-initializer.js dist/swagger-initializer.js
       - name: Create Pull Request
